@@ -2,6 +2,7 @@ package lol.simeon.kocon
 
 import kotlinx.serialization.KSerializer
 import lol.simeon.kocon.io.backUp
+import lol.simeon.kocon.io.keepCopy
 import lol.simeon.kocon.io.writeAtomically
 import lol.simeon.kocon.mapping.findUnknownKeys
 import lol.simeon.kocon.parse.HoconParser
@@ -9,6 +10,7 @@ import lol.simeon.kocon.render.renderHocon
 import lol.simeon.kocon.tree.HoconValue.HoconObject
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.reflect.KProperty
 
 /** A loaded config file. Also a read-only property delegate yielding [value]. */
@@ -50,11 +52,7 @@ class KoconConfig<T> internal constructor(private val serializer: KSerializer<T>
                 pending = emptyList()
             }
         }
-        val text = try {
-            Files.readString(path, Charsets.UTF_8)
-        } catch (e: IOException) {
-            throw KoconException("Could not read config file $path: ${e.message}", e)
-        }
+        val text = read { Files.readString(it, Charsets.UTF_8) }
         val tree = HoconParser.parse(text)
         val loaded = decodeFromTree(serializer, tree)
         val unknown = findUnknownKeys(serializer.descriptor, tree)
@@ -68,12 +66,35 @@ class KoconConfig<T> internal constructor(private val serializer: KSerializer<T>
     private fun report(keys: List<UnknownKey>, dropped: Boolean) =
         keys.forEach { onUnknownKey(it.copy(dropped = dropped)) }
 
+    private fun <R> read(action: (Path) -> R): R =
+        try {
+            action(path)
+        } catch (e: IOException) {
+            throw KoconException("Could not read config file $path: ${e.message}", e)
+        }
+
+    /** Writes [value], leaving the file and its backup alone when it already holds exactly that. */
     private fun write(value: T) {
         val text = renderHocon(encodeToTree(serializer, value), commentStyle)
-        // Not exists(): when existence cannot be determined, try the backup and fail rather than skip it.
-        if (backup && !Files.notExists(path)) backUp(path)
+        // Not exists(): when existence cannot be determined, read and fail rather than overwrite blindly.
+        if (!Files.notExists(path)) {
+            val current = read(Files::readAllBytes)
+            if (current.contentEquals(text.toByteArray())) return
+            if (backup) {
+                if (wouldLoseData(current)) keepCopy(path, current)
+                backUp(path, current)
+            }
+        }
         writeAtomically(path, text)
     }
+
+    /** True when a rewrite cannot carry [content] over: it has unknown keys or does not load at all. */
+    private fun wouldLoseData(content: ByteArray): Boolean =
+        runCatching {
+            val tree = HoconParser.parse(content.decodeToString(throwOnInvalidSequence = true))
+            decodeFromTree(serializer, tree)
+            findUnknownKeys(serializer.descriptor, tree).isNotEmpty()
+        }.getOrDefault(true)
 }
 
 /** True when a key path of [expected] is absent from [actual]; only object keys are compared, list items are values. */

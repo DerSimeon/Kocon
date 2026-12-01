@@ -1,6 +1,5 @@
 package lol.simeon.kocon
 
-import lol.simeon.kocon.io.backupPath
 import java.lang.System.Logger.Level.WARNING
 import java.nio.file.Path
 
@@ -15,7 +14,10 @@ class KoconOptions {
     /** Create a missing file and fill in missing keys from the class defaults, writing the result back. */
     var withDefault: Boolean = true
 
-    /** Copy an existing file to `<file>.bak` before it is rewritten, replacing an older backup. */
+    /**
+     * Copy an existing file to `<file>.bak` before it is rewritten, replacing an older backup. A file
+     * with unknown keys, or one that does not load, is also kept as `<file>.dropped-N.bak` for good.
+     */
     var backup: Boolean = true
 
     /**
@@ -30,7 +32,8 @@ class KoconOptions {
     private fun logUnknownKey(key: UnknownKey) {
         val outcome = when {
             !key.dropped -> "removed on the next rewrite"
-            backup -> "dropped on rewrite (backup: ${backupPath(path)})"
+            // A plain string: '*' is not a legal path character on Windows.
+            backup -> "dropped on rewrite (copy kept: $path.dropped-*.bak)"
             else -> "dropped on rewrite"
         }
         System.getLogger("kocon").log(WARNING, "Unknown key '${key.path}' (value: ${key.value}) in $path, $outcome")
