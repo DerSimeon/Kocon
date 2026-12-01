@@ -8,13 +8,26 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.PosixFilePermission.OWNER_WRITE
 import java.nio.file.attribute.PosixFilePermissions.fromString
 
+/** Where [backUp] puts the copy of [file]: `<file>.bak` beside it. */
+internal fun backupPath(file: Path): Path = file.resolveSibling("${file.fileName}.bak")
+
+/** Atomically copies [file] byte for byte to [backupPath], replacing an older backup. */
+internal fun backUp(file: Path) =
+    replaceAtomically(backupPath(file), modeSource = file) { Files.write(it, Files.readAllBytes(file)) }
+
+/** Writes [text] as UTF-8 to [target], see [replaceAtomically]. */
+internal fun writeAtomically(target: Path, text: String) =
+    replaceAtomically(target, modeSource = target) { Files.writeString(it, text, Charsets.UTF_8) }
+
 /**
- * Writes [text] as UTF-8 to a temp file beside [target] and moves it into place, so a crash never
- * leaves a truncated file. An existing symlink is followed; failures become [KoconException].
+ * Lets [fill] write a temp file beside [target] and moves it into place, so a crash never leaves a
+ * truncated file. An existing symlink is followed; failures become [KoconException]. On POSIX the
+ * result takes the mode of [modeSource], kept writable by the owner so it can be replaced again.
  */
-internal fun writeAtomically(target: Path, text: String) {
+private fun replaceAtomically(target: Path, modeSource: Path, fill: (Path) -> Unit) {
     try {
         val exists = Files.exists(target)
         val real = if (exists) target.toRealPath() else target.toAbsolutePath()
@@ -27,10 +40,14 @@ internal fun writeAtomically(target: Path, text: String) {
         try {
             // createTempFile is 0600 on POSIX; keep the target's mode, or the usual 0644 for a new file.
             if (Files.getFileStore(temp).supportsFileAttributeView("posix")) {
-                val perms = if (exists) Files.getPosixFilePermissions(real) else fromString("rw-r--r--")
-                Files.setPosixFilePermissions(temp, perms)
+                val perms = if (Files.exists(modeSource)) {
+                    Files.getPosixFilePermissions(modeSource)
+                } else {
+                    fromString("rw-r--r--")
+                }
+                Files.setPosixFilePermissions(temp, perms + OWNER_WRITE)
             }
-            Files.writeString(temp, text, Charsets.UTF_8)
+            fill(temp)
             try {
                 Files.move(temp, real, ATOMIC_MOVE, REPLACE_EXISTING)
             } catch (_: AtomicMoveNotSupportedException) {
