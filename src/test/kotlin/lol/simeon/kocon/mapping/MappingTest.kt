@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class MappingTest {
     enum class Difficulty { Easy, Hard }
@@ -70,6 +71,12 @@ class MappingTest {
     @Serializable
     data class Holder(val server: Commented = Commented(), val note: String? = null)
 
+    @Serializable
+    data class Items(val items: List<Server> = emptyList())
+
+    @Serializable
+    data class Tokens(val inner: Required)
+
     private val everything = Everything(
         int = -7,
         long = Long.MAX_VALUE,
@@ -101,7 +108,7 @@ class MappingTest {
         assertEquals(HoconScalar("x", quoted = true), tree.entries["char"])
         assertEquals(HoconScalar("9223372036854775807", quoted = false), tree.entries["long"])
         assertEquals(HoconScalar("true", quoted = false), tree.entries["bool"])
-        assertEquals(HoconNull, tree.entries["nothing"])
+        assertEquals(HoconNull(), tree.entries["nothing"])
     }
 
     @Test
@@ -146,6 +153,39 @@ class MappingTest {
         assertContains(assertFailsWith<KoconException> { decode<Root>("port = null") }.message!!, "port")
         val nested = assertFailsWith<KoconException> { decode<Root>("server { port = null }") }
         assertContains(nested.message!!, "server.port")
+    }
+
+    private inline fun <reified T> assertErrorEnds(text: String, end: String) {
+        val message = assertFailsWith<KoconException> { decode<T>(text) }.message!!
+        assertTrue(message.endsWith(end), message)
+    }
+
+    @Test
+    fun `wrong type in a nested object names its line`() {
+        assertErrorEnds<Root>("port = 1\nserver {\n  # note\n  port = abc\n}", "on line 4")
+        assertErrorEnds<Root>("server.port = 1\nport = null", "on line 2")
+        assertErrorEnds<Root>("\n\nserver = 5", "on line 3")
+    }
+
+    @Test
+    fun `wrong type in a list item names its line`() {
+        assertErrorEnds<Defaults>("tags = [\n  a\n  { b = 1 }\n]", "on line 3")
+        assertErrorEnds<Items>("items = [\n  { port = 1 }\n  {\n    port = x\n  }\n]", "on line 4")
+        assertErrorEnds<Items>("s = \"\"\"a\nb\"\"\"\nitems = 1", "on line 3")
+    }
+
+    @Test
+    fun `missing key names the line of its parent object`() {
+        assertErrorEnds<Tokens>("\ninner {\n}", "Missing required key inner.token on line 2")
+        assertErrorEnds<Tokens>("{\n  other = 1\n}", "Missing required key inner on line 1")
+        assertErrorEnds<Required>("", "Missing required key token")
+    }
+
+    @Test
+    fun `trees built in code give no line`() {
+        val tree = HoconObject(mapOf("port" to HoconScalar("abc", quoted = false)))
+        val e = assertFailsWith<KoconException> { decodeFromTree(serializer<Server>(), tree) }
+        assertEquals("Invalid value for port: 'abc' does not fit the expected type", e.message)
     }
 
     @Test

@@ -48,7 +48,7 @@ private fun StringBuilder.appendValue(value: HoconValue, style: CommentStyle, in
             append(indent).append(']')
         }
         is HoconScalar -> append(if (value.quoted) quote(value.text) else value.text)
-        HoconNull -> append("null")
+        is HoconNull -> append("null")
     }
 }
 

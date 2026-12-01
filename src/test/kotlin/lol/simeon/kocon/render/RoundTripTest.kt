@@ -18,14 +18,14 @@ class RoundTripTest {
             "ratio" to HoconScalar("-3.5e2", quoted = false),
             "flag" to HoconScalar("true", quoted = false),
             "quotedFlag" to HoconScalar("true", quoted = true),
-            "nothing" to HoconNull,
+            "nothing" to HoconNull(),
             "a.b" to HoconScalar("dotted key", quoted = true),
             "" to HoconScalar("empty key", quoted = true),
             "empty" to HoconObject(emptyMap()),
             "none" to HoconList(emptyList()),
             "server" to HoconObject(
                 mapOf(
-                    "hosts" to HoconList(listOf(HoconScalar("a", quoted = true), HoconNull)),
+                    "hosts" to HoconList(listOf(HoconScalar("a", quoted = true), HoconNull())),
                     "routes" to HoconList(listOf(HoconObject(mapOf("path" to HoconScalar("/", quoted = true))))),
                 ),
             ),

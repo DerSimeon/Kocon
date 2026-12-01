@@ -86,7 +86,7 @@ class ParserTest {
             obj(
                 "t" to bare("true"),
                 "f" to bare("false"),
-                "n" to HoconNull,
+                "n" to HoconNull(),
                 "i" to bare("-12"),
                 "d" to bare("3.5e2"),
                 "l" to bare("9223372036854775807"),

@@ -26,7 +26,7 @@ internal class HoconParser private constructor(text: String) {
     private fun parseObject(): HoconObject {
         val openLine = reader.line
         reader.next()
-        return parseFields(close = '}', openLine = openLine)
+        return parseFields(close = '}', openLine = openLine).also { it.line = openLine }
     }
 
     /** Parses fields up to [close] (consumed) or, for an unbraced root, up to the end of input. */
@@ -34,6 +34,7 @@ internal class HoconParser private constructor(text: String) {
         val entries = LinkedHashMap<String, HoconValue>()
         reader.skipBlank(commas = true)
         while (!reader.atEnd && reader.peek() != close) {
+            val keyLine = reader.line
             val path = parseKey()
             reader.skipSpaces()
             val value = when (reader.peek()) {
@@ -46,7 +47,9 @@ internal class HoconParser private constructor(text: String) {
                 else -> reader.fail("Expected '=', ':' or '{' after key '${path.joinToString(".")}'")
             }
             val head = path.first()
-            val nested = path.drop(1).foldRight(value) { key, inner -> HoconObject(mapOf(key to inner)) }
+            val nested = path.drop(1).foldRight(value) { key, inner ->
+                HoconObject(mapOf(key to inner)).also { it.line = keyLine }
+            }
             entries[head] = merge(entries[head], nested)
             expectSeparator(close)
             reader.skipBlank(commas = true)
@@ -71,14 +74,19 @@ internal class HoconParser private constructor(text: String) {
         }
     }
 
-    private fun parseValue(): HoconValue = when (reader.peek()) {
+    private fun parseValue(): HoconValue {
+        val line = reader.line
+        return parseToken().also { it.line = line }
+    }
+
+    private fun parseToken(): HoconValue = when (reader.peek()) {
         '{' -> parseObject()
         '[' -> parseList()
         '"' -> HoconScalar(reader.readQuoted(), quoted = true)
         else -> {
             val text = reader.readUnquoted()
             if (text.isEmpty()) reader.fail("Expected a value")
-            if (text == "null") HoconNull else HoconScalar(text, quoted = false)
+            if (text == "null") HoconNull() else HoconScalar(text, quoted = false)
         }
     }
 
@@ -110,7 +118,7 @@ internal class HoconParser private constructor(text: String) {
             if (old !is HoconObject || new !is HoconObject) return new
             val merged = LinkedHashMap(old.entries)
             new.entries.forEach { (key, v) -> merged[key] = merge(merged[key], v) }
-            return HoconObject(merged)
+            return HoconObject(merged).also { it.line = old.line }
         }
     }
 }
