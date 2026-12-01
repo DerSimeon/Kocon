@@ -49,7 +49,7 @@ internal class TreeEncoder(
     override fun encodeEnum(enumDescriptor: SerialDescriptor, index: Int) =
         put(HoconScalar(enumDescriptor.getElementName(index), quoted = true))
 
-    override fun encodeNull() = put(HoconNull)
+    override fun encodeNull() = put(HoconNull())
 
     override fun beginStructure(descriptor: SerialDescriptor): CompositeEncoder = TreeEncoder(descriptor, ::put)
 

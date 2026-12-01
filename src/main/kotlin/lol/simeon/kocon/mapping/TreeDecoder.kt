@@ -56,12 +56,13 @@ internal class TreeDecoder(
         try {
             super.decodeSerializableValue(deserializer)
         } catch (e: MissingFieldException) {
-            throw KoconException("Missing required key ${e.missingFields.joinToString { join(it, currentPath) }}", e)
+            val keys = e.missingFields.joinToString { join(it, currentPath) }
+            throw KoconException("Missing required key $keys${onLine()}", e)
         } catch (e: SerializationException) {
-            throw KoconException("Invalid value for ${currentPath.ifEmpty { "root" }}: ${e.message}", e)
+            throw KoconException("Invalid value for ${currentPath.ifEmpty { "root" }}: ${e.message}${onLine()}", e)
         }
 
-    override fun decodeNotNullMark(): Boolean = current != HoconNull
+    override fun decodeNotNullMark(): Boolean = current !is HoconNull
 
     override fun decodeString(): String = text()
 
@@ -111,5 +112,7 @@ internal class TreeDecoder(
     }
 
     private fun fail(problem: String): Nothing =
-        throw KoconException("Invalid value for ${currentPath.ifEmpty { "root" }}: $problem")
+        throw KoconException("Invalid value for ${currentPath.ifEmpty { "root" }}: $problem${onLine()}")
+
+    private fun onLine() = if (current.line > 0) " on line ${current.line}" else ""
 }

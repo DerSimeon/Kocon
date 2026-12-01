@@ -12,7 +12,7 @@ plugins {
 
 group = "lol.simeon"
 // Release version comes from the publish tag (v1.2.3 -> 1.2.3); the Central Portal rejects SNAPSHOTs.
-version = providers.gradleProperty("kocon.version").orElse("0.1.0").get()
+version = providers.gradleProperty("kocon.version").orElse("0.2.0").get()
 
 repositories {
     mavenCentral()

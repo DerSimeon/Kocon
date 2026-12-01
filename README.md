@@ -6,7 +6,7 @@
 HOCON config files for Kotlin, backed by `@Serializable` data classes.
 
 ```kotlin
-implementation("lol.simeon:kocon:0.1.0")
+implementation("lol.simeon:kocon:0.2.0")
 ```
 
 You also need the `kotlin("plugin.serialization")` Gradle plugin.
@@ -39,6 +39,8 @@ val handle = useConfig<ServerConfig> {
     path = Path.of("config.conf")
     commentStyle = CommentStyle.DoubleSlash // default: Hashtag
     withDefault = false                     // default: true
+    backup = false                          // default: true
+    onUnknownKey = { logger.warning("${it.path} = ${it.value}") } // default: System.Logger "kocon"
 }
 
 handle.value = handle.value.copy(port = 25566)
@@ -51,11 +53,30 @@ handle.reload()
 ## How it behaves
 
 - Keys added to your class later get written into existing files. The file is only rewritten when something is missing, so your own comments survive otherwise.
-- Unknown keys are ignored and dropped on the next rewrite.
-- A file that fails to load is never touched. Errors are `KoconException` with the line or key path.
+- Unknown keys are reported, and dropped on the next rewrite. See below.
+- A file that fails to load is never touched. Errors are `KoconException` with the key path and line.
+- A failing `reload()` throws and keeps the previous `value`.
 - With `withDefault = false`, nothing is ever written for you and a missing file throws.
 
 Reads a practical subset of HOCON: objects, lists, all string forms, dotted keys, `#` and `//` comments. No includes or `${}` substitutions.
+
+## Unknown keys and backups
+
+- A rewrite only keeps what your class declares. Before an existing file is replaced, by a merge or by `save()`, it is copied to `<file>.bak`. If the copy fails, you get a `KoconException` and the file stays as it was.
+- There is one backup per file and every rewrite replaces it, so look at it before the next `save()`.
+- Keys your class doesn't declare go to `onUnknownKey` on every load, with their path (`items[2].name`) and value. Keys of `Map` properties are data and never count.
+- `dropped` is true when the file is rewritten and the key is gone. Otherwise the key is still there, and `save()` reports it again with `dropped = true`.
+- The default handler logs a `WARNING` to `System.getLogger("kocon")`. It includes the value, so pass your own handler if a misspelled key could hold a secret.
+
+```kotlin
+val handle = useConfig<ServerConfig> {
+    path = Path.of("config.conf")
+    onUnknownKey = { key ->
+        val fate = if (key.dropped) "removed, see config.conf.bak" else "ignored"
+        logger.warning("Unknown config key ${key.path} (${key.value}): $fate")
+    }
+}
+```
 
 ## Building
 

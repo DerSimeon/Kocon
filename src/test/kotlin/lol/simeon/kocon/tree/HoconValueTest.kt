@@ -16,7 +16,7 @@ class HoconValueTest {
 
     @Test
     fun `objects compare by entries, comments and own comment`() {
-        val entries = mapOf("a" to HoconList(listOf(HoconNull)))
+        val entries = mapOf("a" to HoconList(listOf(HoconNull())))
         assertEquals(HoconObject(entries), HoconObject(entries))
         assertNotEquals(HoconObject(entries), HoconObject(entries, comments = mapOf("a" to "note")))
         assertNotEquals(HoconObject(entries), HoconObject(entries, comment = "class note"))

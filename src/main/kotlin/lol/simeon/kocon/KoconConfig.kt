@@ -1,7 +1,9 @@
 package lol.simeon.kocon
 
 import kotlinx.serialization.KSerializer
+import lol.simeon.kocon.io.backUp
 import lol.simeon.kocon.io.writeAtomically
+import lol.simeon.kocon.mapping.findUnknownKeys
 import lol.simeon.kocon.parse.HoconParser
 import lol.simeon.kocon.render.renderHocon
 import lol.simeon.kocon.tree.HoconValue.HoconObject
@@ -14,6 +16,12 @@ class KoconConfig<T> internal constructor(private val serializer: KSerializer<T>
     private val path = options.requirePath()
     private val commentStyle = options.commentStyle
     private val withDefault = options.withDefault
+    private val backup = options.backup
+    private val onUnknownKey = options.onUnknownKey
+
+    /** Unknown keys of the last load that are still in the file. Declared before [value], whose load sets it. */
+    @Volatile
+    private var pending = emptyList<UnknownKey>()
 
     /** The current config; assigning it does not write the file, call [save] for that. */
     @Volatile
@@ -24,15 +32,23 @@ class KoconConfig<T> internal constructor(private val serializer: KSerializer<T>
         value = load()
     }
 
-    /** Writes [value] to the file. */
-    fun save() = write(value)
+    /** Writes [value] to the file, backing it up first and reporting the unknown keys this removes. */
+    fun save() {
+        write(value)
+        val removed = pending
+        pending = emptyList()
+        report(removed, dropped = true)
+    }
 
     operator fun getValue(thisRef: Any?, property: KProperty<*>): T = value
 
     private fun load(): T {
         if (Files.notExists(path)) {
             if (!withDefault) throw KoconException("Config file $path does not exist")
-            return decodeFromTree(serializer, HoconObject(emptyMap())).also(::write)
+            return decodeFromTree(serializer, HoconObject(emptyMap())).also {
+                write(it)
+                pending = emptyList()
+            }
         }
         val text = try {
             Files.readString(path, Charsets.UTF_8)
@@ -41,11 +57,23 @@ class KoconConfig<T> internal constructor(private val serializer: KSerializer<T>
         }
         val tree = HoconParser.parse(text)
         val loaded = decodeFromTree(serializer, tree)
-        if (withDefault && hasMissingKeys(encodeToTree(serializer, loaded), tree)) write(loaded)
+        val unknown = findUnknownKeys(serializer.descriptor, tree)
+        val rewrite = withDefault && hasMissingKeys(encodeToTree(serializer, loaded), tree)
+        if (rewrite) write(loaded)
+        pending = if (rewrite) emptyList() else unknown
+        report(unknown, dropped = rewrite)
         return loaded
     }
 
-    private fun write(value: T) = writeAtomically(path, renderHocon(encodeToTree(serializer, value), commentStyle))
+    private fun report(keys: List<UnknownKey>, dropped: Boolean) =
+        keys.forEach { onUnknownKey(it.copy(dropped = dropped)) }
+
+    private fun write(value: T) {
+        val text = renderHocon(encodeToTree(serializer, value), commentStyle)
+        // Not exists(): when existence cannot be determined, try the backup and fail rather than skip it.
+        if (backup && !Files.notExists(path)) backUp(path)
+        writeAtomically(path, text)
+    }
 }
 
 /** True when a key path of [expected] is absent from [actual]; only object keys are compared, list items are values. */

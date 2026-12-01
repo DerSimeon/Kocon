@@ -15,7 +15,7 @@ class RendererTest {
 
     @Test
     fun `flat object renders key = value lines with trailing newline`() {
-        val tree = HoconObject(mapOf("port" to bare("25565"), "name" to quoted("srv"), "motd" to HoconNull))
+        val tree = HoconObject(mapOf("port" to bare("25565"), "name" to quoted("srv"), "motd" to HoconNull()))
         assertEquals("port = 25565\nname = \"srv\"\nmotd = null\n", renderHocon(tree))
     }
 
