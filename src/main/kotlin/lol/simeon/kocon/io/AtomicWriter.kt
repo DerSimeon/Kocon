@@ -14,9 +14,24 @@ import java.nio.file.attribute.PosixFilePermissions.fromString
 /** Where [backUp] puts the copy of [file]: `<file>.bak` beside it. */
 internal fun backupPath(file: Path): Path = file.resolveSibling("${file.fileName}.bak")
 
-/** Atomically copies [file] byte for byte to [backupPath], replacing an older backup. */
-internal fun backUp(file: Path) =
-    replaceAtomically(backupPath(file), modeSource = file) { Files.write(it, Files.readAllBytes(file)) }
+/** Atomically writes [content], the bytes of [file], to [backupPath], replacing an older backup. */
+internal fun backUp(file: Path, content: ByteArray) =
+    replaceAtomically(backupPath(file), modeSource = file) { Files.write(it, content) }
+
+/**
+ * Atomically writes [content], the bytes of [file], to the first free `<file>.dropped-N.bak`. An
+ * existing copy is never overwritten, and content that is already kept is not copied again.
+ */
+internal fun keepCopy(file: Path, content: ByteArray) {
+    fun numbered(number: Int) = file.resolveSibling("${file.fileName}.dropped-$number.bak")
+    var number = 1
+    var copy = numbered(number)
+    while (Files.exists(copy)) {
+        if (runCatching { Files.readAllBytes(copy).contentEquals(content) }.getOrDefault(false)) return
+        copy = numbered(++number)
+    }
+    replaceAtomically(copy, modeSource = file) { Files.write(it, content) }
+}
 
 /** Writes [text] as UTF-8 to [target], see [replaceAtomically]. */
 internal fun writeAtomically(target: Path, text: String) =

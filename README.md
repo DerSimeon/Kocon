@@ -6,7 +6,7 @@
 HOCON config files for Kotlin, backed by `@Serializable` data classes.
 
 ```kotlin
-implementation("lol.simeon:kocon:0.2.0")
+implementation("lol.simeon:kocon:0.2.1")
 ```
 
 You also need the `kotlin("plugin.serialization")` Gradle plugin.
@@ -63,7 +63,9 @@ Reads a practical subset of HOCON: objects, lists, all string forms, dotted keys
 ## Unknown keys and backups
 
 - A rewrite only keeps what your class declares. Before an existing file is replaced, by a merge or by `save()`, it is copied to `<file>.bak`. If the copy fails, you get a `KoconException` and the file stays as it was.
-- There is one backup per file and every rewrite replaces it, so look at it before the next `save()`.
+- `<file>.bak` is the previous version, and the next rewrite replaces it. If the file about to be replaced has unknown keys or does not load, it is also kept as `<file>.dropped-1.bak`, `.dropped-2.bak` and so on. Kocon never overwrites or deletes those; remove them once you have looked.
+- A write that would not change the file is skipped, backup included.
+- `backup = false` turns both kinds of copy off.
 - Keys your class doesn't declare go to `onUnknownKey` on every load, with their path (`items[2].name`) and value. Keys of `Map` properties are data and never count.
 - `dropped` is true when the file is rewritten and the key is gone. Otherwise the key is still there, and `save()` reports it again with `dropped = true`.
 - The default handler logs a `WARNING` to `System.getLogger("kocon")`. It includes the value, so pass your own handler if a misspelled key could hold a secret.
@@ -72,7 +74,7 @@ Reads a practical subset of HOCON: objects, lists, all string forms, dotted keys
 val handle = useConfig<ServerConfig> {
     path = Path.of("config.conf")
     onUnknownKey = { key ->
-        val fate = if (key.dropped) "removed, see config.conf.bak" else "ignored"
+        val fate = if (key.dropped) "removed, see config.conf.dropped-*.bak" else "ignored"
         logger.warning("Unknown config key ${key.path} (${key.value}): $fate")
     }
 }

@@ -239,7 +239,7 @@ class UnknownKeysTest {
             records[0].message,
         )
         assertEquals(
-            "Unknown key 'old' (value: 1.5) in $file, dropped on rewrite (backup: $bak)",
+            "Unknown key 'old' (value: 1.5) in $file, dropped on rewrite (copy kept: $file.dropped-*.bak)",
             records[1].message,
         )
     }
